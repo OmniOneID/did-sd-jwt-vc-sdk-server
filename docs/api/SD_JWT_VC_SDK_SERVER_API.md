@@ -20,12 +20,13 @@ SD-JWT VC SDK Server API
 
 - Subject: SD-JWT VC SDK Server API
 - Author: Suhyun Forten Lee
-- Date: 2026-02-13
+- Date: 2026-06-19
 - Version: v3.0.0
 
 | Version | Date       | History                 |
 | ------- |------------| ----------------------- |
 | v3.0.0  | 2026-02-13 | Initial version         |
+| v3.0.0  | 2026-06-19 | Reviewed against the v3.0.0 public API source |
 
 <div style="page-break-after: always;"></div>
 
@@ -43,6 +44,7 @@ SD-JWT VC SDK Server API
   - [1.9. issueCredential (with DisclosureFrame and x5c chain)](#19-issuecredential-with-disclosureframe-and-x5c-chain)
   - [1.10. issueCredential (with JWK)](#110-issuecredential-with-jwk)
   - [1.11. issueCredential (with DisclosureFrame and JWK)](#111-issuecredential-with-disclosureframe-and-jwk)
+  - [1.12. Issuer-signed non-disclosable claims](#112-issuer-signed-non-disclosable-claims)
 - [2. OID4VP API List](#2-oid4vp-api-list)
   - [2.1. createVPToken](#21-createvptoken)
   - [2.2. createVPToken (with x5c chain)](#22-createvptoken-with-x5c-chain)
@@ -594,6 +596,29 @@ String sdJwtVC = issuer.issueCredential("IdentityCredential", claims, frame, hol
 ```
 
 <br>
+
+## 1.12. Issuer-signed non-disclosable claims
+
+`issueCredentialWithIssuerSignedClaims` places selected claims directly in the
+issuer-signed JWT while keeping `subjectClaims` selectively disclosable.
+Equivalent `issueCredential` overloads accept a `DisclosureFrame` for structured
+disclosure. PublicKey, holder JWK, and holder X.509 binding variants are
+available.
+
+```java
+Map<String, Object> status = Map.of(
+    "status_list", Map.of(
+        "idx", 42,
+        "uri", "https://issuer.example.com/status-lists/1"));
+
+String credential = issuer.issueCredentialWithIssuerSignedClaims(
+    credentialType, subjectClaims, Map.of("status", status), holderJwk);
+```
+
+Claim names cannot be blank, duplicated between the subject and issuer-signed
+maps, or one of the reserved claims: `iss`, `iat`, `exp`, `nbf`, `vct`, `cnf`,
+`_sd`, and `_sd_alg`. This makes protocol claims such as `status` verifiable
+without disclosure.
 
 # 2. OID4VP API List
 

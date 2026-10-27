@@ -1092,18 +1092,31 @@ public class SDJWTVerifier {
     }
   }
 
+  @SuppressWarnings("unchecked")
   private void verifyDisclosureIntegrity(SDJWT sdJwt) throws SDJWTException {
     try {
       SignedJWT credentialJwt = SignedJWT.parse(sdJwt.getCredentialJwt());
       Map<String, Object> payload = credentialJwt.getJWTClaimsSet();
 
-      List<String> sdArray = extractSDArray(payload);
+      // Collect all digests from payload (top-level and nested _sd arrays, plus {"...":"<digest>"})
+      List<String> allDigests = extractSDArray(payload);
+
+      // Also collect digests from disclosure claim values (e.g., nationalities disclosure contains array elements)
+      for (Disclosure disclosure : sdJwt.getDisclosures()) {
+        Object claimValue = disclosure.getClaimValue();
+        if (claimValue instanceof Map) {
+          collectSDDigests((Map<String, Object>) claimValue, allDigests);
+        } else if (claimValue instanceof List) {
+          collectSDDigestsFromList((List<Object>) claimValue, allDigests);
+        }
+      }
+
       String hashAlgorithm = extractHashAlgorithm(payload);
 
       for (Disclosure disclosure : sdJwt.getDisclosures()) {
         String computedDigest = disclosure.digest(hashAlgorithm);
 
-        if (!sdArray.contains(computedDigest)) {
+        if (!allDigests.contains(computedDigest)) {
           throw new SDJWTException("Disclosure digest not found in _sd array: " + computedDigest);
         }
       }
@@ -1115,11 +1128,45 @@ public class SDJWTVerifier {
 
   @SuppressWarnings("unchecked")
   private List<String> extractSDArray(Map<String, Object> payload) {
-    Object sdObj = payload.get("_sd");
+    List<String> allDigests = new ArrayList<>();
+    collectSDDigests(payload, allDigests);
+    return allDigests;
+  }
+
+  @SuppressWarnings("unchecked")
+  private void collectSDDigests(Map<String, Object> map, List<String> digests) {
+    Object sdObj = map.get("_sd");
     if (sdObj instanceof List) {
-      return (List<String>) sdObj;
+      digests.addAll((List<String>) sdObj);
     }
-    return new ArrayList<>();
+    for (Map.Entry<String, Object> entry : map.entrySet()) {
+      if ("_sd".equals(entry.getKey()) || "_sd_alg".equals(entry.getKey())) {
+        continue;
+      }
+      Object value = entry.getValue();
+      if (value instanceof Map) {
+        collectSDDigests((Map<String, Object>) value, digests);
+      } else if (value instanceof List) {
+        collectSDDigestsFromList((List<Object>) value, digests);
+      }
+    }
+  }
+
+  @SuppressWarnings("unchecked")
+  private void collectSDDigestsFromList(List<Object> list, List<String> digests) {
+    for (Object item : list) {
+      if (item instanceof Map) {
+        Map<String, Object> mapItem = (Map<String, Object>) item;
+        // SD-JWT array element disclosure: {"...": "<digest>"}
+        Object arrayElementDigest = mapItem.get("...");
+        if (arrayElementDigest instanceof String) {
+          digests.add((String) arrayElementDigest);
+        }
+        collectSDDigests(mapItem, digests);
+      } else if (item instanceof List) {
+        collectSDDigestsFromList((List<Object>) item, digests);
+      }
+    }
   }
 
   private String extractHashAlgorithm(Map<String, Object> payload) {

@@ -20,12 +20,13 @@ SD-JWT VC SDK Server API
 
 - 주제: SD-JWT VC SDK Server API
 - 작성: 이수현
-- 일자: 2026-02-13
+- 일자: 2026-06-19
 - 버전: v3.0.0
 
 | 버전   | 일자         | 변경 내용                 |
 | ------ |------------| ------------------------ |
 | v3.0.0 | 2026-02-13 | 초안 작성                |
+| v3.0.0 | 2026-06-19 | v3.0.0 공개 API 소스 기준 검토 및 누락 메서드 보완 |
 
 
 <div style="page-break-after: always;"></div>
@@ -44,6 +45,7 @@ SD-JWT VC SDK Server API
     - [1.9. issueCredential (DisclosureFrame, Holder X5C)](#19-issuecredential-disclosureframe-holder-x5c)
     - [1.10. issueCredential (JWK)](#110-issuecredential-jwk)
     - [1.11. issueCredential (DisclosureFrame, JWK)](#111-issuecredential-disclosureframe-jwk)
+    - [1.12. Issuer-signed 비공개 Claim](#112-issuer-signed-비공개-claim)
   - [2. OID4VPHandler](#2-oid4vphandler)
     - [2.1. createVPToken](#21-createvptoken)
     - [2.2. createVPToken (X5C)](#22-createvptoken-x5c)
@@ -76,6 +78,7 @@ SD-JWT VC SDK Server API
     - [4.9. confirmation](#49-confirmation)
     - [4.10. buildWithStructuredFrame](#410-buildwithstructuredframe)
     - [4.11. build](#411-build)
+    - [4.12. 기타 공개 Builder API](#412-기타-공개-builder-api)
   - [5. KeyBindingJWTBuilder](#5-keybindingjwtbuilder)
     - [5.1. KeyBindingJWTBuilder (Constructor)](#51-keybindingjwtbuilder-constructor)
     - [5.2. audience](#52-audience)
@@ -85,6 +88,7 @@ SD-JWT VC SDK Server API
     - [5.6. createKeyBindingJWT (Static, SD Hash)](#56-createkeybindingjwt-static-sd-hash)
     - [5.7. createKeyBindingJWT (Static, X5C)](#57-createkeybindingjwt-static-x5c)
     - [5.8. createKeyBindingJWT (Static, X5C, SD Hash)](#58-createkeybindingjwt-static-x5c-sd-hash)
+    - [5.9. 기타 공개 Builder API](#59-기타-공개-builder-api)
 - [인터페이스 목록](#인터페이스-목록)
   - [CompactSigner](#compactsigner)
   - [JWSSigner](#jwssigner)
@@ -638,6 +642,28 @@ String sdJwtVc = issuer.issueCredential("IdentityCredential", claims, frame, hol
 ```
 
 <br>
+
+### 1.12. Issuer-signed 비공개 Claim
+
+`issueCredentialWithIssuerSignedClaims`는 지정한 Claim을 issuer-signed JWT에
+직접 포함하고 `subjectClaims`는 선택 공개 대상으로 유지합니다.
+`DisclosureFrame`을 함께 받는 `issueCredential` 오버로드도 제공되며
+PublicKey, Holder JWK, Holder X.509 바인딩 방식을 지원합니다.
+
+```java
+Map<String, Object> status = Map.of(
+    "status_list", Map.of(
+        "idx", 42,
+        "uri", "https://issuer.example.com/status-lists/1"));
+
+String credential = issuer.issueCredentialWithIssuerSignedClaims(
+    credentialType, subjectClaims, Map.of("status", status), holderJwk);
+```
+
+Claim 이름은 비어 있을 수 없고 subject Map과 issuer-signed Map에 중복될 수
+없습니다. `iss`, `iat`, `exp`, `nbf`, `vct`, `cnf`, `_sd`, `_sd_alg` 예약
+Claim도 사용할 수 없습니다. 이를 통해 `status` 같은 프로토콜 Claim을
+Disclosure 없이 검증할 수 있습니다.
 
 ## 2. OID4VPHandler
 
@@ -1883,6 +1909,31 @@ String serialized = sdJwt.toString();
 
 <br>
 
+### 4.12. 기타 공개 Builder API
+
+다음 메서드도 v3.0.0 `SDJWTBuilder`의 공개 API입니다. 모든 설정 메서드는 별도 표기가 없으면 현재 Builder를 반환합니다.
+
+| 선언 | 설명 |
+|------|------|
+| `SDJWTBuilder(String hashAlgorithm)` | 사용할 해시 알고리즘을 지정하여 Builder 생성 |
+| `selectivelyDisclosableClaim(String salt, String name, Object value)` | Salt를 직접 지정한 선택 공개 Claim 추가 |
+| `disclosure(Disclosure disclosure)` | 미리 생성한 Disclosure 추가 |
+| `includeHashAlgorithm(boolean include)` | Payload에 `_sd_alg` 포함 여부 설정 |
+| `decoyDigests(int count)` | Decoy digest 개수 설정 |
+| `audience(String audience)` | `aud` Claim 설정 |
+| `issuedAtNow()` | 현재 시각으로 `iat` Claim 설정 |
+| `issuedAt(Instant issuedAt)` | 지정 시각으로 `iat` Claim 설정 |
+| `expirationTime(Instant expirationTime)` | `exp` Claim 설정 |
+| `expiresIn(long amount, ChronoUnit unit)` | 현재 시각 기준 만료 시각 설정 |
+| `notBefore(Instant notBefore)` | `nbf` Claim 설정 |
+| `jwtId(String jwtId)` | `jti` Claim 설정 |
+| `Map<String, Object> buildPayload()` | 서명 전 Payload 생성 |
+| `List<Disclosure> getDisclosures()` | 읽기 전용 Disclosure 목록 반환 |
+| `Map<String, Object> getClaims()` | 읽기 전용 Claim Map 반환 |
+| `String getHashAlgorithm()` | 현재 해시 알고리즘 반환 |
+
+<br>
+
 ## 5. KeyBindingJWTBuilder
 
 KeyBindingJWTBuilder 클래스는 Key Binding JWT(KB-JWT)를 생성하는 빌더 클래스이다. VP(Verifiable Presentation) 생성 시 보유자가 키 소유를 증명하기 위해 사용한다.
@@ -2212,6 +2263,16 @@ String kbJwt = KeyBindingJWTBuilder.createKeyBindingJWT(
     sdJwtForHash
 );
 ```
+
+<br>
+
+### 5.9. 기타 공개 Builder API
+
+| 선언 | 설명 |
+|------|------|
+| `KeyBindingJWTBuilder issuedAt(Instant issuedAt)` | KB-JWT의 `iat` 설정 |
+| `KeyBindingJWTBuilder claim(String name, Object value)` | 추가 Claim 설정 |
+| `KeyBindingJWTBuilder x5c(List<String> x5cChain)` | Holder 인증서 체인 설정 |
 
 <br>
 

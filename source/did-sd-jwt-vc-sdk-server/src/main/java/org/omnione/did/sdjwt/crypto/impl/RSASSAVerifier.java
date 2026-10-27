@@ -19,7 +19,6 @@ package org.omnione.did.sdjwt.crypto.impl;
 import java.security.InvalidKeyException;
 import java.security.NoSuchAlgorithmException;
 import java.security.SignatureException;
-import lombok.extern.slf4j.Slf4j;
 import org.omnione.did.sdjwt.crypto.JWSVerifier;
 import org.omnione.did.sdjwt.crypto.SignedJWT;
 import org.omnione.did.sdjwt.exception.SDJWTException;
@@ -27,7 +26,6 @@ import org.omnione.did.sdjwt.exception.SDJWTException;
 import java.security.Signature;
 import java.security.interfaces.RSAPublicKey;
 
-@Slf4j
 public class RSASSAVerifier implements JWSVerifier {
 
   private final RSAPublicKey publicKey;
@@ -73,11 +71,6 @@ public class RSASSAVerifier implements JWSVerifier {
       } catch (SDJWTException e) {
         throw e;
       } catch (SignatureException e) {
-
-        log.error("RSA signature verification failed with unexpected format. " +
-                "Expected length: {}, Actual length: {} " +
-                "(SD-JWT standard expects consistent RSA signature format)",
-            expectedSignatureLength, signatureBytes.length);
         return false;
       }
     } catch (SDJWTException e) {

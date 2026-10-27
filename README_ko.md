@@ -82,7 +82,6 @@ java {
 dependencies {
     implementation 'com.fasterxml.jackson.core:jackson-core:2.15.2'
     implementation 'com.fasterxml.jackson.core:jackson-databind:2.15.2'
-    implementation 'org.slf4j:slf4j-api:2.0.9'
 }
 
 ```
@@ -102,7 +101,6 @@ dependencies {
 ```groovy
     implementation 'com.fasterxml.jackson.core:jackson-core:2.15.2'
     implementation 'com.fasterxml.jackson.core:jackson-databind:2.15.2'
-    implementation 'org.slf4j:slf4j-api:2.0.9'
 ```
 2. `Gradle`을 동기화하여 의존성이 제대로 추가되었는지 확인한다.
 

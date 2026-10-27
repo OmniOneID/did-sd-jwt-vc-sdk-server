@@ -19,7 +19,6 @@ package org.omnione.did.sdjwt.crypto.impl;
 import java.security.InvalidKeyException;
 import java.security.NoSuchAlgorithmException;
 import java.security.SignatureException;
-import lombok.extern.slf4j.Slf4j;
 import org.omnione.did.sdjwt.core.oid4vci.CompactSigner;
 import org.omnione.did.sdjwt.crypto.JWSSigner;
 import org.omnione.did.sdjwt.exception.SDJWTException;
@@ -29,7 +28,6 @@ import java.security.MessageDigest;
 import java.security.Signature;
 import java.security.interfaces.ECPrivateKey;
 
-@Slf4j
 public class ECDSASigner implements JWSSigner {
 
   private final ECPrivateKey privateKey;
@@ -72,19 +70,13 @@ public class ECDSASigner implements JWSSigner {
 
       byte[] signature = this.compactSigner.sign(this.keyId, hashedInput);
 
-      log.info("=== Signer Signature Debug ===");
-      log.info("Signature length: {}", signature.length);
-
       if (signature.length == 64) {
-        log.info("Already in IEEE P1363 format (64 bytes)");
         return signature;
       } else if (signature.length == 65 && signature[0] == 0x20) {
-        log.info("Detected 65-byte signature with 0x20 prefix - extracting 64-byte P1363");
         byte[] p1363Signature = new byte[64];
         System.arraycopy(signature, 1, p1363Signature, 0, 64);
         return p1363Signature;
       } else if (signature.length > 6 && signature[0] == 0x30) {
-        log.info("Converting from DER format to IEEE P1363");
         return convertDERToP1363(signature);
       } else if (signature.length == 65 && (signature[0] & 0xFF) == 0x1f) {
         byte[] trimmed = new byte[64];

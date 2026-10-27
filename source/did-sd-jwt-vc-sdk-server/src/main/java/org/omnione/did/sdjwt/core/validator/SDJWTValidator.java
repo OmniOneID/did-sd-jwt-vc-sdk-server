@@ -169,9 +169,9 @@ public class SDJWTValidator {
       }
 
       if (header.has("typ")) {
-        String typ = header.get("alg").asText();
-        if (!"dc+sd-jwt".equals(typ) && !"JWT".equals(typ)) {
-          warnings.add("Credential JWT type is not 'dc+sd-jwt' or 'JWT': " + typ);
+        String typ = header.get("typ").asText();
+        if (!"dc+sd-jwt".equals(typ) && !"dc+sd-jwt-did".equals(typ) && !"JWT".equals(typ)) {
+          warnings.add("Credential JWT type is not 'dc+sd-jwt', 'dc+sd-jwt-did' or 'JWT': " + typ);
         }
       }
 

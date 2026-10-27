@@ -30,7 +30,9 @@ import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import org.omnione.did.sdjwt.exception.SDJWTException;
 import org.omnione.did.sdjwt.core.builder.SDJWTBuilder;
 import org.omnione.did.sdjwt.crypto.JWSSigner;
@@ -43,7 +45,10 @@ import org.omnione.did.sdjwt.datamodel.SDJWT;
 public class OID4VCIssuer {
 
   private static final String HEADER_TYPE = "dc+sd-jwt";
+  private static final String HEADER_TYPE_DID = "dc+sd-jwt-did";
   private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+  private static final Set<String> RESERVED_ISSUER_CLAIMS =
+      Set.of("iss", "iat", "exp", "nbf", "vct", "cnf", "_sd", "_sd_alg");
 
   private final PrivateKey issuerPrivateKey;
   private final String keyId;
@@ -161,6 +166,45 @@ public class OID4VCIssuer {
   }
 
   /**
+   * Issues a credential while keeping the supplied issuer-signed claims always visible in the
+   * issuer JWT. Issuer-signed claims never produce disclosures and therefore are suitable for
+   * status references and other claims that must remain covered by the issuer signature.
+   *
+   * @param credentialType the type of verifiable credential
+   * @param subjectClaims selectively disclosable subject claims
+   * @param issuerSignedClaims non-disclosable claims placed directly in the issuer JWT
+   * @param holderPublicKey the holder public key used for key binding
+   * @return the serialized SD-JWT credential
+   */
+  public String issueCredentialWithIssuerSignedClaims(String credentialType,
+      Map<String, Object> subjectClaims,
+      Map<String, Object> issuerSignedClaims,
+      PublicKey holderPublicKey) throws SDJWTException {
+
+    SDJWTBuilder builder = createBaseBuilder(credentialType, holderPublicKey);
+    addIssuerSignedAndDisclosableClaims(builder, subjectClaims, issuerSignedClaims);
+    return buildAndSerialize(builder, null);
+  }
+
+  /**
+   * Issues a structured-disclosure credential with additional non-disclosable issuer-signed
+   * claims. Claim names must not occur in both maps.
+   */
+  public String issueCredential(String credentialType,
+      Map<String, Object> subjectClaims,
+      DisclosureFrame disclosureFrame,
+      Map<String, Object> issuerSignedClaims,
+      PublicKey holderPublicKey) throws SDJWTException {
+
+    validateDisclosureFrame(disclosureFrame, subjectClaims);
+    validateIssuerSignedClaims(subjectClaims, issuerSignedClaims);
+    SDJWTBuilder builder = createBaseBuilder(credentialType, holderPublicKey);
+    builder.claims(issuerSignedClaims);
+    builder.buildWithStructuredFrame(subjectClaims, disclosureFrame);
+    return buildAndSerialize(builder, null);
+  }
+
+  /**
    * Issues an SD-JWT Verifiable Credential where all subject claims are selectively disclosable.
    * The holder's public key is provided directly as a JWK map for key binding (cnf.jwk).
    *
@@ -181,6 +225,56 @@ public class OID4VCIssuer {
 
     return buildAndSerialize(builder, null);
   }
+
+  public String issueCredentialWithIssuerSignedClaims(String credentialType,
+      Map<String, Object> subjectClaims,
+      Map<String, Object> issuerSignedClaims,
+      Map<String, Object> holderJwk) throws SDJWTException {
+
+    validateJwk(holderJwk);
+    SDJWTBuilder builder = createBaseBuilderWithJwk(credentialType, holderJwk);
+    addIssuerSignedAndDisclosableClaims(builder, subjectClaims, issuerSignedClaims);
+    return buildAndSerialize(builder, null);
+  }
+
+  public String issueCredential(String credentialType,
+      Map<String, Object> subjectClaims,
+      DisclosureFrame disclosureFrame,
+      Map<String, Object> issuerSignedClaims,
+      Map<String, Object> holderJwk) throws SDJWTException {
+
+    validateJwk(holderJwk);
+    validateDisclosureFrame(disclosureFrame, subjectClaims);
+    validateIssuerSignedClaims(subjectClaims, issuerSignedClaims);
+    SDJWTBuilder builder = createBaseBuilderWithJwk(credentialType, holderJwk);
+    builder.claims(issuerSignedClaims);
+    builder.buildWithStructuredFrame(subjectClaims, disclosureFrame);
+    return buildAndSerialize(builder, null);
+  }
+
+  public String issueCredential(String credentialType, Map<String, Object> subjectClaims, PublicKey holderPublicKey, String didPublicKey) throws Exception {
+
+    validateNotEmpty(didPublicKey, "DID public key");
+
+    SDJWTBuilder builder = createBaseBuilder(credentialType, holderPublicKey);
+    subjectClaims.forEach(builder::selectivelyDisclosableClaim);
+
+    return buildAndSerialize(builder);
+  }
+
+  public String issueCredentialWithIssuerSignedClaims(String credentialType,
+      Map<String, Object> subjectClaims,
+      Map<String, Object> issuerSignedClaims,
+      PublicKey holderPublicKey,
+      String didPublicKey) throws Exception {
+
+    validateNotEmpty(didPublicKey, "DID public key");
+    SDJWTBuilder builder = createBaseBuilder(credentialType, holderPublicKey);
+    addIssuerSignedAndDisclosableClaims(builder, subjectClaims, issuerSignedClaims);
+    return buildAndSerialize(builder);
+  }
+
+
 
   /**
    * Issues an SD-JWT Verifiable Credential with structured disclosure frame and holder's JWK
@@ -239,6 +333,30 @@ public class OID4VCIssuer {
     return buildAndSerialize(builder, null);
   }
 
+  public String issueCredentialWithIssuerSignedClaims(String credentialType,
+      Map<String, Object> subjectClaims,
+      Map<String, Object> issuerSignedClaims,
+      List<String> holderX5cChain) throws SDJWTException {
+
+    SDJWTBuilder builder = createBaseBuilder(credentialType, null, holderX5cChain);
+    addIssuerSignedAndDisclosableClaims(builder, subjectClaims, issuerSignedClaims);
+    return buildAndSerialize(builder, null);
+  }
+
+  public String issueCredential(String credentialType,
+      Map<String, Object> subjectClaims,
+      DisclosureFrame disclosureFrame,
+      Map<String, Object> issuerSignedClaims,
+      List<String> holderX5cChain) throws SDJWTException {
+
+    validateDisclosureFrame(disclosureFrame, subjectClaims);
+    validateIssuerSignedClaims(subjectClaims, issuerSignedClaims);
+    SDJWTBuilder builder = createBaseBuilder(credentialType, null, holderX5cChain);
+    builder.claims(issuerSignedClaims);
+    builder.buildWithStructuredFrame(subjectClaims, disclosureFrame);
+    return buildAndSerialize(builder, null);
+  }
+
   /**
    * Issues a credential with structured disclosure frame and holder's x5c certificate chain
    * for key binding (cnf.x5c).
@@ -265,6 +383,32 @@ public class OID4VCIssuer {
 
   private SDJWTBuilder createBaseBuilder(String credentialType, PublicKey holderPublicKey) {
     return createBaseBuilder(credentialType, holderPublicKey, null);
+  }
+
+  private void addIssuerSignedAndDisclosableClaims(SDJWTBuilder builder,
+      Map<String, Object> subjectClaims, Map<String, Object> issuerSignedClaims) {
+    validateNotNull(subjectClaims, "Subject claims");
+    validateIssuerSignedClaims(subjectClaims, issuerSignedClaims);
+    builder.claims(issuerSignedClaims);
+    builder.selectivelyDisclosableClaims(subjectClaims);
+  }
+
+  private void validateIssuerSignedClaims(Map<String, Object> subjectClaims,
+      Map<String, Object> issuerSignedClaims) {
+    validateNotNull(subjectClaims, "Subject claims");
+    validateNotNull(issuerSignedClaims, "Issuer-signed claims");
+    for (String claimName : issuerSignedClaims.keySet()) {
+      if (claimName == null || claimName.trim().isEmpty()) {
+        throw new SDJWTException("Issuer-signed claim name cannot be null or empty");
+      }
+      if (RESERVED_ISSUER_CLAIMS.contains(claimName)) {
+        throw new SDJWTException("Issuer-signed claim cannot replace reserved claim: " + claimName);
+      }
+      if (subjectClaims.containsKey(claimName)) {
+        throw new SDJWTException(
+            "Claim '" + claimName + "' cannot be both issuer-signed and selectively disclosable");
+      }
+    }
   }
 
   private SDJWTBuilder createBaseBuilderWithJwk(String credentialType, Map<String, Object> holderJwk) {
@@ -301,6 +445,11 @@ public class OID4VCIssuer {
   private String buildAndSerialize(SDJWTBuilder builder, List<String> x5cChain) throws SDJWTException {
     List<String> effectiveX5cChain = (x5cChain != null) ? x5cChain : this.issuerX5cChain;
     SDJWT sdJwt = builder.build(payload -> signJWT(payload, effectiveX5cChain));
+    return sdJwt.toString();
+  }
+
+  private String buildAndSerialize(SDJWTBuilder builder) {
+    SDJWT sdJwt = builder.build(this::signJWT);
     return sdJwt.toString();
   }
 
@@ -433,6 +582,17 @@ public class OID4VCIssuer {
     }
   }
 
+  private String signJWT(String payloadJson) {
+    try {
+      SignerInfo signerInfo = createSignerInfo();
+      return signAndSerialize(payloadJson, signerInfo, null);
+    } catch (SDJWTException e) {
+      throw new SDJWTException("Failed to sign JWT", e);
+    } catch (JsonProcessingException e) {
+      throw new SDJWTException("Failed to parse payload JSON", e);
+    }
+  }
+
   private SignerInfo createSignerInfo() {
     if (compactSigner != null) {
       return createSignerInfoFromCompactSigner();
@@ -445,12 +605,7 @@ public class OID4VCIssuer {
       throw new SDJWTException("RSA with WalletManager not yet implemented");
     }
 
-    if (isECAlgorithm(keyAlgorithm)) {
-      String algorithm = isSecp256k1(keyAlgorithm) ? "ES256K" : "ES256";
-      return new SignerInfo(algorithm, new ECDSASigner(compactSigner, keyId));
-    }
-
-    throw new SDJWTException("Unsupported key algorithm: " + keyAlgorithm);
+    return new SignerInfo(resolveJwsAlgorithm(keyAlgorithm), new ECDSASigner(compactSigner, keyId));
   }
 
   private SignerInfo createSignerInfoFromPrivateKey() {
@@ -491,25 +646,33 @@ public class OID4VCIssuer {
   private Map<String, Object> buildJwtHeader(SignerInfo signerInfo, List<String> x5cChain) {
     Map<String, Object> header = new LinkedHashMap<>();
     header.put("alg", signerInfo.algorithm());
-    header.put("typ", HEADER_TYPE);
 
     if (x5cChain != null && !x5cChain.isEmpty()) {
       header.put("x5c", x5cChain);
+      header.put("typ", HEADER_TYPE);
     } else {
       header.put("kid", issuerKid);
+      header.put("typ", HEADER_TYPE_DID);
     }
 
     return header;
   }
 
-  private boolean isECAlgorithm(String algorithm) {
-    return algorithm.contains("Secp256r1") || algorithm.contains("SECP256r1") ||
-        algorithm.contains("Secp256k1") || algorithm.contains("SECP256k1") ||
-        algorithm.contains("EC");
-  }
+  private String resolveJwsAlgorithm(String keyAlgorithm) {
+    validateNotEmpty(keyAlgorithm, "Key Algorithm");
 
-  private boolean isSecp256k1(String algorithm) {
-    return algorithm.contains("Secp256k1") || algorithm.contains("SECP256k1");
+    String normalized = keyAlgorithm
+        .replace("-", "")
+        .replace("_", "")
+        .toUpperCase(Locale.ROOT);
+
+    // Exact matches: substring checks would map "SECP256K1" (contains "P256") and
+    // "ES256K" (contains "ES256") to ES256, and "SECP384R1" (contains "EC") to ES256.
+    return switch (normalized) {
+      case "SECP256K1", "ES256K" -> "ES256K";
+      case "SECP256R1", "P256", "ES256", "EC" -> "ES256";
+      default -> throw new SDJWTException("Unsupported key algorithm: " + keyAlgorithm);
+    };
   }
 
   private static void validateJwk(Map<String, Object> jwk) {
