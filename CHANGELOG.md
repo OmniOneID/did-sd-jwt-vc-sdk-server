@@ -1,6 +1,6 @@
 # Changelog
 
-## v3.0.0 (2025-05-26)
+## [Unreleased] (v3.0.0)
 
 ### New Features
 
@@ -11,3 +11,6 @@
 - Selective Disclosure processing
 - Key Binding JWT support
 - JWS signing and verification (ECDSA, RSA)
+- Integrity check for nested selective disclosures
+- Error codes with the `SSDKSDJ` prefix
+- Credential issuance with issuer-signed claims (`issueCredentialWithIssuerSignedClaims`)
